@@ -1,0 +1,46 @@
+@base = http://localhost:8080
+@adminToken = PASTE_ADMIN_ACCESS_TOKEN_HERE
+@buyerToken = PASTE_CUSTOMER_ACCESS_TOKEN_HERE
+@productId = 1
+
+### Register customer
+POST {{base}}/api/auth/register
+Content-Type: application/json
+
+{"email":"buyer@example.com","password":"BuyerPass123!"}
+
+### Login admin (using .env ADMIN_EMAIL / ADMIN_PASSWORD)
+POST {{base}}/api/auth/login
+Content-Type: application/json
+
+{"email":"admin@example.com","password":"ChangeMeAdmin12345!"}
+
+### Login customer
+POST {{base}}/api/auth/login
+Content-Type: application/json
+
+{"email":"buyer@example.com","password":"BuyerPass123!"}
+
+### Create a product (admin only)
+POST {{base}}/api/products
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{"name":"Mechanical Keyboard","description":"Hot-swappable keyboard","price":2499.00,"stock":5}
+
+### List products (public)
+GET {{base}}/api/products
+
+### Read cached product (public)
+GET {{base}}/api/products/{{productId}}
+
+### Place order (buyer)
+POST {{base}}/api/orders
+Authorization: Bearer {{buyerToken}}
+Content-Type: application/json
+
+{"items":[{"productId":{{productId}},"quantity":1}]}
+
+### My orders
+GET {{base}}/api/orders/me
+Authorization: Bearer {{buyerToken}}
