@@ -1,8 +1,5 @@
-/target/
-/.idea/
-/.vscode/
-*.iml
 .env
-*.log
-.DS_Store
-startup-error.txt
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
