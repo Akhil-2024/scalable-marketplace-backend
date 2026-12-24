@@ -4,37 +4,31 @@ services:
     environment:
       POSTGRES_DB: marketplace
       POSTGRES_USER: marketplace
-      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-marketplace_dev_password}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-marketplace_dev}
     ports:
       - "127.0.0.1:5433:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_python_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U marketplace -d marketplace"]
-      interval: 5s
+      interval: 3s
       timeout: 3s
-      retries: 20
-
+      retries: 30
   redis:
     image: redis:7.4-alpine
-    ports:
-      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-
+      interval: 3s
+      timeout: 2s
+      retries: 30
   kafka:
     image: apache/kafka:4.1.0
-    ports:
-      - "127.0.0.1:29092:29092"
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:29092
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:29092
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
@@ -42,22 +36,22 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
-
-  app:
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_LOG_DIRS: /tmp/kraft-combined-logs
+    volumes:
+      - kafka_python_data:/tmp/kraft-combined-logs
+  api:
     build: .
     ports:
       - "127.0.0.1:8080:8080"
     environment:
-      DATABASE_URL: jdbc:postgresql://postgres:5432/marketplace
-      DATABASE_USER: marketplace
-      DATABASE_PASSWORD: ${DATABASE_PASSWORD:-marketplace_dev_password}
-      REDIS_HOST: redis
+      DATABASE_URL: postgresql://marketplace:${DATABASE_PASSWORD:-marketplace_dev}@postgres:5432/marketplace
+      REDIS_URL: redis://redis:6379/0
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      JWT_SECRET: ${JWT_SECRET:?Copy .env.example to .env and set JWT_SECRET}
-      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.om}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
-    depends_on:
+    depends_on: &dependencies
       postgres:
         condition: service_healthy
       redis:
@@ -65,6 +59,24 @@ services:
       kafka:
         condition: service_started
     restart: on-failure
-
+  publisher:
+    build: .
+    command: ["python", "-m", "app.events", "publish"]
+    environment:
+      DATABASE_URL: postgresql://marketplace:${DATABASE_PASSWORD:-marketplace_dev}@postgres:5432/marketplace
+      REDIS_URL: redis://redis:6379/0
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on: *dependencies
+    restart: on-failure
+  consumer:
+    build: .
+    command: ["python", "-m", "app.events", "consume"]
+    environment:
+      DATABASE_URL: postgresql://marketplace:${DATABASE_PASSWORD:-marketplace_dev}@postgres:5432/marketplace
+      REDIS_URL: redis://redis:6379/0
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on: *dependencies
+    restart: on-failure
 volumes:
-  postgres_data:
+  postgres_python_data:
+  kafka_python_data:

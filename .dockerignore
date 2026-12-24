@@ -1,6 +1,5 @@
-target
-.git
 .env
-.idea
-.vscode
-*.zip
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
